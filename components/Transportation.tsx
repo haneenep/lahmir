@@ -1,3 +1,4 @@
+import PauseOffscreen from "./PauseOffscreen";
 import Reveal from "./Reveal";
 
 const badges = ["Since 2000", "ADNOC Registered", "ICV Certified", "Full ADNOC Compliance"];
@@ -17,7 +18,6 @@ function RoadBand() {
       <defs>
         <linearGradient id="tr-road" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#06201C" /><stop offset=".7" stopColor="#123A34" /><stop offset="1" stopColor="#3A5446" /></linearGradient>
         <linearGradient id="tr-fade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#fff" stopOpacity="1" /><stop offset=".8" stopColor="#fff" stopOpacity=".7" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></linearGradient>
-        <filter id="tr-glow" x="-20%" y="-200%" width="140%" height="500%"><feGaussianBlur stdDeviation="4" /></filter>
       </defs>
       <path d="M-120 210 C 480 190 1020 128 1720 100 L1720 140 C 1020 190 480 330 -120 340 Z" fill="url(#tr-road)" />
       <path d="M-120 210 C 480 190 1020 128 1720 100" fill="none" stroke="#F3DCA8" strokeWidth="2.5" opacity=".8" />
@@ -25,7 +25,9 @@ function RoadBand() {
       <g fill="none" strokeLinecap="round" stroke="url(#tr-fade)">
         {lanes.map((l, i) => (
           <g key={i}>
-            <path d={l.d} pathLength={1000} strokeWidth={l.w * 3} stroke={l.c} opacity=".5" filter="url(#tr-glow)" className="trail" style={{ animationDelay: `${l.delay}s`, animationDuration: `${l.t}s`, animationDirection: l.rev ? "reverse" : "normal" }} />
+            {/* Soft glow from stacked strokes instead of a blur filter re-run on every animation frame */}
+            <path d={l.d} pathLength={1000} strokeWidth={l.w * 6} stroke={l.c} opacity=".12" className="trail" style={{ animationDelay: `${l.delay}s`, animationDuration: `${l.t}s`, animationDirection: l.rev ? "reverse" : "normal" }} />
+            <path d={l.d} pathLength={1000} strokeWidth={l.w * 3} stroke={l.c} opacity=".28" className="trail" style={{ animationDelay: `${l.delay}s`, animationDuration: `${l.t}s`, animationDirection: l.rev ? "reverse" : "normal" }} />
             <path d={l.d} pathLength={1000} strokeWidth={l.w} stroke={l.c} className="trail" style={{ animationDelay: `${l.delay}s`, animationDuration: `${l.t}s`, animationDirection: l.rev ? "reverse" : "normal" }} />
           </g>
         ))}
@@ -60,7 +62,7 @@ export default function Transportation() {
         </Reveal>
       </div>
 
-      <div aria-hidden="true" className="trans-road relative my-[clamp(2.5rem,6vw,5rem)] h-[clamp(150px,22vw,300px)] w-full"><RoadBand /></div>
+      <PauseOffscreen className="trans-road relative my-[clamp(2.5rem,6vw,5rem)] h-[clamp(150px,22vw,300px)] w-full"><RoadBand /></PauseOffscreen>
 
       <div className="mx-auto w-[min(1360px,calc(100%-2.5rem))]">
         <Reveal className="grid gap-x-8 gap-y-12 lg:grid-cols-12">

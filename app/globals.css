@@ -64,9 +64,14 @@
 }
 
 /* ───────── Cinematic hero ───────── */
-.hero { --mx: 0; --my: 0; --sy: 0; }
-.hero .px { transform: translate3d(calc(var(--mx) * var(--d) * 1px), calc(var(--my) * var(--d) * .45px - var(--sy) * var(--d) * .012px), 0); will-change: transform; }
-@media (max-aspect-ratio: 1/1) { .hero .px { translate: -270px 0; } } /* keep the tower in frame on portrait screens */
+/* Each scene plane is its own layer; Hero.tsx moves them with transforms only (no repaint). */
+.hero-layer { position: absolute; inset: 0; pointer-events: none; }
+.hero-trails { will-change: transform; } /* the animated trails repaint alone, not the whole scene */
+.hero-beam { mix-blend-mode: screen; }
+@media (hover: hover) and (pointer: fine) { .hero-layer { will-change: transform; } } /* mouse parallax on desktop only */
+@media (max-aspect-ratio: 1/1) { .hero-shift { translate: -270px 0; } } /* keep the tower in frame on portrait screens */
+/* Pause decorative loops while they are off screen */
+.is-off .trail { animation-play-state: paused; }
 .hero-scene { transform-origin: 68% 62%; animation: heroScene 3.4s cubic-bezier(.16, .8, .2, 1) both; }
 .hero-shade { background:
   linear-gradient(180deg, rgb(3 14 12 / .72) 0, rgb(3 14 12 / 0) 22%),
@@ -98,7 +103,7 @@
 
 .trail { stroke-dasharray: 34 966; animation: trail 8s linear infinite; }
 @keyframes trail { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -1000; } }
-@keyframes heroScene { from { transform: scale(1.16); opacity: 0; filter: brightness(.5); } to { transform: scale(1); opacity: 1; filter: none; } }
+@keyframes heroScene { from { transform: scale(1.16); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes lineUp { to { transform: translateY(0); } }
 @keyframes fadeUp { to { opacity: 1; transform: none; } }
 @keyframes sheen { from { background-position: 100% 0; } to { background-position: 0% 0; } }
@@ -106,7 +111,6 @@
   .hero-scene, .hero-h1 .ln > span, .hero-h1 em, .hero-fade { animation: none; opacity: 1; transform: none; }
   .hero-h1 em { background-position: 0 0; }
   .trail { animation: none; stroke-dasharray: 34 966; }
-  .hero .px { transform: none; }
 }
 
 /* ───────── About ───────── */
@@ -200,6 +204,7 @@ li:last-child > .rv > .why-row, li:last-child > .why-row { border-bottom: 1px so
 
 /* Hero exit: bottom blends into About's first colour, grain fades out, content eases away as you scroll */
 .hero-grain { -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
-.hero-grid { opacity: clamp(0, calc(1.15 - var(--sy) / 620), 1); transform: translate3d(0, calc(var(--sy) * -.06px), 0); }
-@media (prefers-reduced-motion: reduce) { .hero-grid { opacity: 1; transform: none; } }
+.hero-grid { will-change: opacity, transform; } /* fade + drift is set from Hero.tsx on scroll */
+/* The film grain blends over the animated scene; on phones and tablets that blend costs more than it shows */
+@media (hover: none), (max-width: 1023px) { .hero-grain { display: none; } }
 .about-light::after { content: ""; position: absolute; inset: 0 0 auto 0; height: clamp(8rem, 18vw, 16rem); background: linear-gradient(180deg, #04130F, rgb(4 19 15 / 0)); }

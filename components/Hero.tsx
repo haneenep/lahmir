@@ -4,29 +4,68 @@ import HeroScene from "./HeroScene";
 
 /**
  * Cinematic hero. The headline is set into the scene (it dissolves into the light on its last word),
- * the scene drifts softly with pointer and scroll, and everything settles in on load.
+ * the scene drifts softly with the mouse and scroll, and everything settles in on load.
+ *
+ * Performance: nothing runs per frame unless something changed. Scroll and pointer events only schedule a
+ * single animation frame, the pointer easing stops once it settles, and the parallax moves pre-painted
+ * layers with transforms (no CSS variables on the section, which used to force the whole SVG to repaint).
+ * Touch screens skip the scene parallax entirely and only fade the copy.
  */
 export default function Hero() {
   const ref = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const el = ref.current;
-    if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    let raf = 0, tx = 0, ty = 0, cx = 0, cy = 0, sy = 0;
-    const loop = () => {
-      cx += (tx - cx) * 0.06; cy += (ty - cy) * 0.06;
-      el.style.setProperty("--mx", cx.toFixed(3));
-      el.style.setProperty("--my", cy.toFixed(3));
-      el.style.setProperty("--sy", sy.toFixed(1));
-      raf = requestAnimationFrame(loop);
-    };
-    const onMove = (e: PointerEvent) => { tx = (e.clientX / window.innerWidth - 0.5) * -2; ty = (e.clientY / window.innerHeight - 0.5) * -2; };
-    const onScroll = () => { sy = Math.min(window.scrollY, window.innerHeight); };
-    const io = new IntersectionObserver(([e]) => { cancelAnimationFrame(raf); if (e.isIntersecting) raf = requestAnimationFrame(loop); });
+    if (!el) return;
+    // Pause the light-trail animation while the hero is off screen.
+    const io = new IntersectionObserver(([e]) => el.classList.toggle("is-off", !e.isIntersecting));
     io.observe(el);
-    window.addEventListener("pointermove", onMove, { passive: true });
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return () => io.disconnect();
+
+    const grid = el.querySelector<HTMLElement>(".hero-grid");
+    const fine = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+    const layers = fine ? Array.from(el.querySelectorAll<HTMLElement>("[data-depth]"), (n) => ({ n, d: Number(n.dataset.depth) })) : [];
+    let raf = 0, tx = 0, ty = 0, cx = 0, cy = 0, sy = 0, scale = 1, lastSy = -1;
+
+    // The SVG layers use viewBox 1600x900 with "slice", so one scene unit is this many screen pixels.
+    const measure = () => { scale = Math.max(el.clientWidth / 1600, el.clientHeight / 900); };
+
+    const render = () => {
+      raf = 0;
+      cx += (tx - cx) * 0.08; cy += (ty - cy) * 0.08;
+      if (Math.abs(tx - cx) < 0.002) cx = tx;
+      if (Math.abs(ty - cy) < 0.002) cy = ty;
+      if (grid && sy !== lastSy) {
+        grid.style.opacity = String(Math.min(1, Math.max(0, 1.15 - sy / 620)));
+        grid.style.transform = `translate3d(0, ${(sy * -0.06).toFixed(1)}px, 0)`;
+      }
+      lastSy = sy;
+      for (const { n, d } of layers) {
+        n.style.transform = `translate3d(${(cx * d * scale).toFixed(2)}px, ${((cy * d * 0.45 - sy * d * 0.012) * scale).toFixed(2)}px, 0)`;
+      }
+      if (cx !== tx || cy !== ty) raf = requestAnimationFrame(render); // keep easing only until the pointer settles
+    };
+    const kick = () => { if (!raf) raf = requestAnimationFrame(render); };
+
+    const onScroll = () => {
+      const v = Math.min(window.scrollY, window.innerHeight);
+      if (v !== sy) { sy = v; kick(); } // far below the hero this stays clamped, so nothing is scheduled
+    };
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") return;
+      tx = (e.clientX / window.innerWidth - 0.5) * -2; ty = (e.clientY / window.innerHeight - 0.5) * -2;
+      kick();
+    };
+    const onResize = () => { measure(); lastSy = -1; onScroll(); kick(); };
+
+    measure(); onScroll(); kick();
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => { cancelAnimationFrame(raf); io.disconnect(); window.removeEventListener("pointermove", onMove); window.removeEventListener("scroll", onScroll); };
+    window.addEventListener("resize", onResize, { passive: true });
+    if (fine) window.addEventListener("pointermove", onMove, { passive: true });
+    return () => {
+      cancelAnimationFrame(raf); io.disconnect();
+      window.removeEventListener("scroll", onScroll); window.removeEventListener("resize", onResize); window.removeEventListener("pointermove", onMove);
+    };
   }, []);
 
   return (

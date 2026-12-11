@@ -79,6 +79,53 @@ function Dashes() {
   return <>{items}</>;
 }
 
+/**
+ * Each depth plane is its own <svg> inside its own absolutely positioned div. Hero.tsx moves these divs with
+ * plain CSS transforms, so the browser just slides pre-painted GPU layers around instead of repainting the
+ * whole scene (blur filters, masks, hundreds of polygons) on every scroll or pointer frame.
+ */
+function Layer({ depth, className = "", defs, children }: { depth: number; className?: string; defs?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className={`hero-layer ${className}`} data-depth={depth}>
+      <svg className="absolute inset-0 h-full w-full" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+        {defs && <defs>{defs}</defs>}
+        <g className="hero-shift">{children}</g>
+      </svg>
+    </div>
+  );
+}
+
+const haze = (id: string) => (
+  <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stopColor="#E8CF9F" stopOpacity="0" /><stop offset=".55" stopColor="#E8CF9F" stopOpacity=".42" /><stop offset="1" stopColor="#E8CF9F" stopOpacity="0" />
+  </linearGradient>
+);
+
+/**
+ * Light trails. The old version blurred them with an SVG filter that had to be recomputed on every animation frame;
+ * stacked soft strokes give the same glow for almost no cost.
+ */
+function Trails() {
+  const lanes = [
+    { d: curve(0.28, true), core: "#FFF6DD", glow: "#FFE8B8", w: 2.6, t: 8, delay: (i: number) => i * -2.6 },
+    { d: curve(0.72), core: "#F0A060", glow: "#D98A4A", w: 2.2, t: 11, delay: (i: number) => i * -3.1 - 1 },
+  ];
+  return (
+    <g fill="none" strokeLinecap="round">
+      {lanes.map((l, li) => [0, 1, 2].map((i) => {
+        const style = { animationDelay: `${l.delay(i)}s`, animationDuration: `${l.t}s` };
+        return (
+          <g key={`${li}-${i}`}>
+            <path d={l.d} pathLength={1000} strokeWidth={22} stroke={l.glow} opacity={0.14} className="trail" style={style} />
+            <path d={l.d} pathLength={1000} strokeWidth={11} stroke={l.glow} opacity={0.32} className="trail" style={style} />
+            <path d={l.d} pathLength={1000} strokeWidth={l.w} stroke={l.core} className="trail" style={style} />
+          </g>
+        );
+      }))}
+    </g>
+  );
+}
+
 export default function HeroScene() {
   // Distant skyline silhouettes
   const sky = (seed: number, y: number, hMin: number, hMax: number, fill: string, op: number) => {
@@ -101,8 +148,9 @@ export default function HeroScene() {
   };
 
   return (
-    <svg className="hero-svg absolute inset-0 h-full w-full" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-      <defs>
+    <>
+      {/* Sky and sun */}
+      <Layer depth={3} defs={<>
         <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#04130F" /><stop offset=".34" stopColor="#0B2F2B" /><stop offset=".56" stopColor="#2F5A4A" />
           <stop offset=".70" stopColor="#B59A68" /><stop offset=".76" stopColor="#E6C98F" /><stop offset="1" stopColor="#1B3A33" />
@@ -111,70 +159,48 @@ export default function HeroScene() {
           <stop offset="0" stopColor="#FFE8B8" stopOpacity=".95" /><stop offset=".25" stopColor="#F0CF92" stopOpacity=".55" />
           <stop offset=".6" stopColor="#B8975A" stopOpacity=".16" /><stop offset="1" stopColor="#B8975A" stopOpacity="0" />
         </radialGradient>
+        <filter id="haze-b"><feGaussianBlur stdDeviation="18" /></filter>
+      </>}>
+        <rect x="-400" y="-300" width="2400" height="1300" fill="url(#sky)" />
+        <rect x="-400" y="-300" width="2400" height="1300" fill="url(#sun)" />
+        <g opacity=".5" filter="url(#haze-b)">
+          <ellipse cx="520" cy="250" rx="420" ry="12" fill="#F0CF92" opacity=".25" /><ellipse cx="1380" cy="170" rx="360" ry="10" fill="#F0CF92" opacity=".3" />
+        </g>
+      </Layer>
+
+      {/* Far skyline, hazed into the light */}
+      <Layer depth={8}>
+        {sky(11, 668, 40, 150, "#46705F", 0.55)}
+        {sky(7, 676, 30, 110, "#2A5246", 0.7)}
+      </Layer>
+
+      {/* Middle towers */}
+      <Layer depth={14} defs={<>
+        <linearGradient id="farFace" x1="0" y1="100" x2="0" y2="720" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#3E6A5A" /><stop offset="1" stopColor="#6E8467" />
+        </linearGradient>
+        {haze("haze-mid")}
+      </>}>
+        <Face id="rl" q={right.L} fins={8} floors={26} base="url(#farFace)" shade="#0F2E27" lines="#0A211D" finOp={0.35} />
+        <Face id="rr" q={right.R} fins={10} floors={26} base="url(#farFace)" shade="#B8975A" lines="#0A211D" finOp={0.28} />
+        <Face id="ll" q={left.L} fins={7} floors={22} base="#17382F" shade="#06150F" lines="#06150F" finOp={0.5} />
+        <Face id="lr" q={left.R} fins={9} floors={22} base="url(#farFace)" shade="#0F2E27" lines="#0A211D" finOp={0.4} />
+        <rect x="-400" y="600" width="2400" height="110" fill="url(#haze-mid)" />
+      </Layer>
+
+      {/* Monumental tower */}
+      <Layer depth={22} defs={<>
         <linearGradient id="litFace" x1="0" y1="-140" x2="0" y2="740" gradientUnits="userSpaceOnUse">
           <stop offset="0" stopColor="#F3DCA8" /><stop offset=".3" stopColor="#C4A468" /><stop offset=".62" stopColor="#4C5E48" /><stop offset="1" stopColor="#10302B" />
         </linearGradient>
         <linearGradient id="darkFace" x1="0" y1="-140" x2="0" y2="740" gradientUnits="userSpaceOnUse">
           <stop offset="0" stopColor="#12362F" /><stop offset=".5" stopColor="#0A211D" /><stop offset="1" stopColor="#040E0C" />
         </linearGradient>
-        <linearGradient id="farFace" x1="0" y1="100" x2="0" y2="720" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#3E6A5A" /><stop offset="1" stopColor="#6E8467" />
-        </linearGradient>
-        <linearGradient id="road" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stopColor="#0A1715" /><stop offset=".55" stopColor="#1A2E29" /><stop offset="1" stopColor="#4A5A48" />
-        </linearGradient>
-        <radialGradient id="roadGlow" cx="1250" cy="700" r="760" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#F0CF92" stopOpacity=".6" /><stop offset=".45" stopColor="#B8975A" stopOpacity=".2" /><stop offset="1" stopColor="#B8975A" stopOpacity="0" />
-        </radialGradient>
         <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#1C3A32" stopOpacity="0" /><stop offset=".12" stopColor="#14302A" /><stop offset=".4" stopColor="#0A1F1B" /><stop offset="1" stopColor="#030A09" />
         </linearGradient>
-        <linearGradient id="haze" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#E8CF9F" stopOpacity="0" /><stop offset=".55" stopColor="#E8CF9F" stopOpacity=".42" /><stop offset="1" stopColor="#E8CF9F" stopOpacity="0" />
-        </linearGradient>
-        <linearGradient id="beam" x1="1650" y1="-100" x2="260" y2="800" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#FFE9BC" stopOpacity=".8" /><stop offset=".55" stopColor="#F0CF92" stopOpacity=".38" /><stop offset="1" stopColor="#F0CF92" stopOpacity="0" />
-        </linearGradient>
-        <pattern id="louver" width="150" height="150" patternUnits="userSpaceOnUse" patternTransform="rotate(-32)">
-          <rect width="150" height="150" fill="#000" /><rect width="62" height="150" fill="#fff" />
-        </pattern>
-        <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="9" /></filter>
-        <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5" /></filter>
-        <filter id="haze-b"><feGaussianBlur stdDeviation="18" /></filter>
-        <mask id="beamMask" maskUnits="userSpaceOnUse" x="-300" y="-200" width="2300" height="1300">
-          <rect x="-300" y="-200" width="2300" height="1300" fill="url(#louver)" filter="url(#soft)" />
-        </mask>
-        <linearGradient id="trailFade" gradientUnits="userSpaceOnUse" x1="-200" y1="0" x2="1700" y2="0">
-          <stop offset="0" stopColor="#fff" stopOpacity="1" /><stop offset=".7" stopColor="#fff" stopOpacity=".7" /><stop offset="1" stopColor="#fff" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-
-      {/* Sky and sun */}
-      <g className="px" style={{ ["--d" as string]: 3 }}>
-        <rect x="-400" y="-300" width="2400" height="1300" fill="url(#sky)" />
-        <rect x="-400" y="-300" width="2400" height="1300" fill="url(#sun)" />
-        <g opacity=".5" filter="url(#haze-b)">
-          <ellipse cx="520" cy="250" rx="420" ry="12" fill="#F0CF92" opacity=".25" /><ellipse cx="1380" cy="170" rx="360" ry="10" fill="#F0CF92" opacity=".3" />
-        </g>
-      </g>
-
-      {/* Far skyline, hazed into the light */}
-      <g className="px" style={{ ["--d" as string]: 8 }}>
-        {sky(11, 668, 40, 150, "#46705F", 0.55)}
-        {sky(7, 676, 30, 110, "#2A5246", 0.7)}
-      </g>
-
-      {/* Middle towers */}
-      <g className="px" style={{ ["--d" as string]: 14 }}>
-        <Face id="rl" q={right.L} fins={8} floors={26} base="url(#farFace)" shade="#0F2E27" lines="#0A211D" finOp={0.35} />
-        <Face id="rr" q={right.R} fins={10} floors={26} base="url(#farFace)" shade="#B8975A" lines="#0A211D" finOp={0.28} />
-        <Face id="ll" q={left.L} fins={7} floors={22} base="#17382F" shade="#06150F" lines="#06150F" finOp={0.5} />
-        <Face id="lr" q={left.R} fins={9} floors={22} base="url(#farFace)" shade="#0F2E27" lines="#0A211D" finOp={0.4} />
-        <rect x="-400" y="600" width="2400" height="110" fill="url(#haze)" />
-      </g>
-
-      {/* Monumental tower */}
-      <g className="px" style={{ ["--d" as string]: 22 }}>
+        {haze("haze-tower")}
+      </>}>
         <Face id="ml" q={main.L} fins={10} floors={46} base="url(#darkFace)" shade="#1F5248" lines="#0D2B26" finOp={0.35} />
         <Face id="mr" q={main.R} fins={16} floors={46} base="url(#litFace)" shade="#06130F" lines="#08201B" finOp={0.58} />
         {/* Sun-struck leading edge */}
@@ -182,31 +208,43 @@ export default function HeroScene() {
         {/* Ground plane and podium the road grows out of */}
         <rect x="-400" y="676" width="2400" height="300" fill="url(#ground)" />
         <polygon points="640,742 1060,655 1440,730 1440,790 640,790" fill="#07120F" opacity=".85" />
-        <rect x="-400" y="640" width="2400" height="90" fill="url(#haze)" opacity=".55" />
-      </g>
+        <rect x="-400" y="640" width="2400" height="90" fill="url(#haze-tower)" opacity=".55" />
+      </Layer>
 
-      {/* Highway */}
-      <g className="px" style={{ ["--d"as string]: 38 }}>
+      {/* Highway (static) */}
+      <Layer depth={38} defs={<>
+        <linearGradient id="road" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#0A1715" /><stop offset=".55" stopColor="#1A2E29" /><stop offset="1" stopColor="#4A5A48" />
+        </linearGradient>
+        <radialGradient id="roadGlow" cx="1250" cy="700" r="760" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#F0CF92" stopOpacity=".6" /><stop offset=".45" stopColor="#B8975A" stopOpacity=".2" /><stop offset="1" stopColor="#B8975A" stopOpacity="0" />
+        </radialGradient>
+      </>}>
         <polygon points={roadPts} fill="url(#road)" />
         <polygon points={roadPts} fill="url(#roadGlow)" style={{ mixBlendMode: "screen" }} />
         <path d={edgePath(A)} fill="none" stroke="#F3DCA8" strokeWidth="3" opacity=".9" />
         <path d={edgePath(B)} fill="none" stroke="#D9BC82" strokeWidth="5" opacity=".55" />
         <Dashes />
-        {/* Light trails: oncoming warm white, receding amber */}
-        <g fill="none" strokeLinecap="round" stroke="url(#trailFade)">
-          <g filter="url(#glow)" opacity=".9">
-            {[0, 1, 2].map((i) => <path key={`hg${i}`} d={curve(0.28, true)} pathLength={1000} strokeWidth={9} stroke="#FFE8B8" className="trail" style={{ animationDelay: `${i * -2.6}s`, animationDuration: "8s" }} />)}
-            {[0, 1, 2].map((i) => <path key={`tg${i}`} d={curve(0.72)} pathLength={1000} strokeWidth={7} stroke="#D98A4A" className="trail" style={{ animationDelay: `${i * -3.1 - 1}s`, animationDuration: "11s" }} />)}
-          </g>
-          {[0, 1, 2].map((i) => <path key={`h${i}`} d={curve(0.28, true)} pathLength={1000} strokeWidth={2.6} stroke="#FFF6DD" className="trail" style={{ animationDelay: `${i * -2.6}s`, animationDuration: "8s" }} />)}
-          {[0, 1, 2].map((i) => <path key={`t${i}`} d={curve(0.72)} pathLength={1000} strokeWidth={2.2} stroke="#F0A060" className="trail" style={{ animationDelay: `${i * -3.1 - 1}s`, animationDuration: "11s" }} />)}
-        </g>
-      </g>
+      </Layer>
+
+      {/* Light trails: the only animated part, isolated on its own layer so nothing else repaints */}
+      <Layer depth={38} className="hero-trails"><Trails /></Layer>
 
       {/* Raking sun through louvers: the light the headline lives in */}
-      <g className="px" style={{ ["--d"as string]: 16 }}>
-        <polygon points="1300,-200 1900,-200 1000,1000 160,1000" fill="url(#beam)" mask="url(#beamMask)" style={{ mixBlendMode: "screen" }} opacity=".72" />
-      </g>
-    </svg>
+      <Layer depth={16} className="hero-beam" defs={<>
+        <linearGradient id="beam" x1="1650" y1="-100" x2="260" y2="800" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#FFE9BC" stopOpacity=".8" /><stop offset=".55" stopColor="#F0CF92" stopOpacity=".38" /><stop offset="1" stopColor="#F0CF92" stopOpacity="0" />
+        </linearGradient>
+        <pattern id="louver" width="150" height="150" patternUnits="userSpaceOnUse" patternTransform="rotate(-32)">
+          <rect width="150" height="150" fill="#000" /><rect width="62" height="150" fill="#fff" />
+        </pattern>
+        <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="9" /></filter>
+        <mask id="beamMask" maskUnits="userSpaceOnUse" x="-300" y="-200" width="2300" height="1300">
+          <rect x="-300" y="-200" width="2300" height="1300" fill="url(#louver)" filter="url(#soft)" />
+        </mask>
+      </>}>
+        <polygon points="1300,-200 1900,-200 1000,1000 160,1000" fill="url(#beam)" mask="url(#beamMask)" opacity=".72" />
+      </Layer>
+    </>
   );
 }

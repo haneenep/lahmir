@@ -25,7 +25,7 @@ export default function SiteHeader() {
   const light = scrolled || open;
   const bar = "absolute h-0.5 w-5 bg-current transition-all duration-300";
   return (
-    <header className={`fixed inset-x-0 top-0 z-50 pt-[env(safe-area-inset-top)] transition-[background-color,box-shadow,color] duration-500 ${light ? "bg-ivory/95 text-forest shadow-[0_10px_30px_-18px_rgb(10_50_47/.55)] backdrop-blur-md" : "dk bg-transparent"}`}>
+    <header className={`fixed inset-x-0 top-0 z-50 pt-[env(safe-area-inset-top)] transition-[background-color,box-shadow,color] duration-500 ${light ? "bg-ivory/95 text-forest shadow-[0_10px_30px_-18px_rgb(10_50_47/.55)]" : "dk bg-transparent"}`}>
       <div className="mx-auto flex h-[76px] w-[min(1360px,calc(100%-2.5rem))] items-center justify-between">
         <a href="#top" aria-label="LAHMIR GROUP home" className="relative block h-[42px] w-[181px]">
           <Image src="/logo.png" width={560} height={130} priority alt="LAHMIR, Transportation & Real Estate" className={`absolute inset-0 h-[42px] w-auto transition-opacity duration-500 ${light ? "opacity-0" : "opacity-100"}`} />
